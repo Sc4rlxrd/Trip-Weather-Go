@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -16,6 +17,9 @@ type Config struct {
 	TelegramBotToken string
 	TelegramChatID   string
 	ForecastInterval time.Duration
+	JWTTTL           time.Duration
+	AdminEmail       string
+	AdminPassword    string
 }
 
 func Load() (Config, error) {
@@ -25,6 +29,8 @@ func Load() (Config, error) {
 		JWTSecret:        os.Getenv("JWT_SECRET"),
 		TelegramBotToken: os.Getenv("TELEGRAM_BOT_TOKEN"),
 		TelegramChatID:   os.Getenv("TELEGRAM_CHAT_ID"),
+		AdminEmail:       strings.TrimSpace(os.Getenv("ADMIN_EMAIL")),
+		AdminPassword:    os.Getenv("ADMIN_PASSWORD"),
 	}
 
 	var err error
@@ -34,13 +40,25 @@ func Load() (Config, error) {
 	if cfg.ForecastInterval, err = getDuration("FORECAST_INTERVAL", 30*time.Minute); err != nil {
 		return Config{}, err
 	}
-
+	if cfg.JWTTTL, err = getDuration("JWT_TTL", time.Hour); err != nil {
+		return Config{}, err
+	}
+	if cfg.JWTTTL <= 0 {
+		return Config{}, errors.New("config: JWT_TTL deve ser positivo")
+	}
 	if len(cfg.JWTSecret) < 32 {
 		return Config{}, errors.New("config: JWT_SECRET precisa ter pelo menos 32 caracteres")
+	}
+	if (cfg.AdminEmail == "") != (cfg.AdminPassword == "") {
+		return Config{}, errors.New("config: ADMIN_EMAIL e ADMIN_PASSWORD devem ser definidos juntos")
+	}
+	if cfg.AdminPassword != "" && len(cfg.AdminPassword) < 12 {
+		return Config{}, errors.New("config: ADMIN_PASSWORD precisa ter pelo menos 12 caracteres")
 	}
 	if cfg.TelegramEnabled && (cfg.TelegramBotToken == "" || cfg.TelegramChatID == "") {
 		return Config{}, errors.New("config: TELEGRAM_ENABLED exige TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID")
 	}
+
 	return cfg, nil
 }
 

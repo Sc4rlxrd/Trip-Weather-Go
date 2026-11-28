@@ -27,6 +27,9 @@ func TestLoad(t *testing.T) {
 		{"telegram sem token", map[string]string{"JWT_SECRET": secret, "TELEGRAM_ENABLED": "true"}, true, "", 0},
 		{"telegram completo", map[string]string{"JWT_SECRET": secret, "TELEGRAM_ENABLED": "true",
 			"TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHAT_ID": "123"}, false, "8080", 30 * time.Minute},
+		{"admin sem senha", map[string]string{"JWT_SECRET": secret, "ADMIN_EMAIL": "a@b.com"}, true, "", 0},
+		{"admin com senha curta", map[string]string{"JWT_SECRET": secret, "ADMIN_EMAIL": "a@b.com", "ADMIN_PASSWORD": "curta"}, true, "", 0},
+		{"admin completo", map[string]string{"JWT_SECRET": secret, "ADMIN_EMAIL": "a@b.com", "ADMIN_PASSWORD": strings.Repeat("p", 12)}, false, "8080", 30 * time.Minute},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
