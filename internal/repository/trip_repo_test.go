@@ -110,3 +110,32 @@ func TestTripRepoDeleteCascadesForecasts(t *testing.T) {
 		t.Errorf("sobraram %d previsões órfãs (foreign_keys está ligado?)", n)
 	}
 }
+
+func TestTripRepoDeleteAllByUser(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	repo := NewTripRepo(db)
+	alice, bob := insertUser(t, db, "alice@x.com"), insertUser(t, db, "bob@x.com")
+
+	for range 2 {
+		trip := sampleTrip(alice)
+		if err := repo.Create(ctx, &trip); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bobTrip := sampleTrip(bob)
+	if err := repo.Create(ctx, &bobTrip); err != nil {
+		t.Fatal(err)
+	}
+
+	n, err := repo.DeleteAllByUser(ctx, alice)
+	if err != nil || n != 2 {
+		t.Fatalf("n = %d, err = %v, want 2", n, err)
+	}
+	if got, _ := repo.ListByUser(ctx, alice); len(got) != 0 {
+		t.Errorf("alice ainda tem %d viagens", len(got))
+	}
+	if got, _ := repo.ListByUser(ctx, bob); len(got) != 1 {
+		t.Errorf("bob deveria manter 1 viagem, tem %d", len(got))
+	}
+}
