@@ -1,0 +1,43 @@
+# Segredos e configuração local (o .env.example continua versionado)
+.env
+.env.*
+!.env.example
+
+# Dados locais: SQLite (+ arquivos que o modo WAL cria) e volume do Docker
+data/
+docker-data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Binários gerados (a barra inicial limita à raiz do projeto)
+/bin/
+/tripweather
+/gateway
+*.exe
+*.test
+*.out
+
+# Testes e profiling
+coverage.out
+coverage.html
+*.prof
+
+# Workspace local do Go (go.work é pessoal, go.mod e go.sum são versionados)
+go.work
+go.work.sum
+
+# IDEs
+.idea/
+.vscode/
+*.iml
+
+
+.DS_Store
+Thumbs.db
+*.log
+*.swp
+*~
+tmp/
