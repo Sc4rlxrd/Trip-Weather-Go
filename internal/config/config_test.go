@@ -6,8 +6,9 @@ import (
 	"time"
 )
 
-var envKeys = []string{"PORT", "DB_PATH", "JWT_SECRET", "TELEGRAM_ENABLED",
-	"TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "FORECAST_INTERVAL"}
+var envKeys = []string{"PORT", "DB_PATH", "JWT_SECRET", "JWT_TTL", "TELEGRAM_ENABLED",
+	"TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "FORECAST_INTERVAL",
+	"ADMIN_EMAIL", "ADMIN_PASSWORD"}
 
 func TestLoad(t *testing.T) {
 	secret := strings.Repeat("s", 32)
@@ -30,6 +31,8 @@ func TestLoad(t *testing.T) {
 		{"admin sem senha", map[string]string{"JWT_SECRET": secret, "ADMIN_EMAIL": "a@b.com"}, true, "", 0},
 		{"admin com senha curta", map[string]string{"JWT_SECRET": secret, "ADMIN_EMAIL": "a@b.com", "ADMIN_PASSWORD": "curta"}, true, "", 0},
 		{"admin completo", map[string]string{"JWT_SECRET": secret, "ADMIN_EMAIL": "a@b.com", "ADMIN_PASSWORD": strings.Repeat("p", 12)}, false, "8080", 30 * time.Minute},
+		{"ttl customizado", map[string]string{"JWT_SECRET": secret, "JWT_TTL": "15m"}, false, "8080", 30 * time.Minute},
+		{"ttl inválido", map[string]string{"JWT_SECRET": secret, "JWT_TTL": "0s"}, true, "", 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
