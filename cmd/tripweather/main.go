@@ -10,8 +10,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/auth"
 	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/config"
 	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/repository"
+	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/service"
 )
 
 func main() {
@@ -43,6 +45,19 @@ func run() error {
 
 	if err := repository.Migrate(ctx, db); err != nil {
 		return err
+	}
+
+	
+	users := repository.NewUserRepo(db)
+	tokens := auth.NewTokenService(cfg.JWTSecret, cfg.JWTTTL)
+	authSvc := service.NewAuthService(users, tokens)
+
+	if cfg.AdminEmail != "" {
+		created, err := authSvc.EnsureAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword)
+		if err != nil {
+			return err // e-mail inválido no .env deve impedir o start, não passar batido
+		}
+		slog.Info("admin bootstrap", "created", created)
 	}
 
 	mux := http.NewServeMux()

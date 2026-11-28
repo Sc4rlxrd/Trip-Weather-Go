@@ -3,9 +3,9 @@ package model
 import "time"
 
 type User struct {
-	ID           int
+	ID           int64
 	Email        string
 	PasswordHash string
 	Role         Role
-	CreationAt   time.Time
+	CreatedAt   time.Time
 }
