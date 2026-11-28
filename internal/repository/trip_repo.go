@@ -177,7 +177,6 @@ func scanTrips(rows *sql.Rows) ([]model.Trip, error) {
 	return trips, rows.Err()
 }
 
-
 // DeleteAllByUser é ação de admin: remove todas as viagens do usuário e devolve quantas eram.
 func (r *TripRepo) DeleteAllByUser(ctx context.Context, userID int64) (int64, error) {
 	res, err := r.db.ExecContext(ctx, `DELETE FROM trips WHERE user_id = ?`, userID)

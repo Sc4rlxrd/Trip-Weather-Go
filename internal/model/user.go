@@ -7,5 +7,5 @@ type User struct {
 	Email        string
 	PasswordHash string
 	Role         Role
-	CreatedAt   time.Time
+	CreatedAt    time.Time
 }
