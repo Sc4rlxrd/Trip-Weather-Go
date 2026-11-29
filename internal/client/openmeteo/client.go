@@ -20,7 +20,7 @@ const (
 	DefaultForecastURL  = "https://api.open-meteo.com/v1/forecast"
 )
 
-var ErrLocationNotFound = errors.New("openmeteo: location not found")
+var ErrLocationNotFound = model.ErrLocationNotFound
 
 type Client struct {
 	http         *http.Client
