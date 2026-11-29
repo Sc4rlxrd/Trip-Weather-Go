@@ -186,7 +186,6 @@ func (r *TripRepo) DeleteAllByUser(ctx context.Context, userID int64) (int64, er
 	return res.RowsAffected()
 }
 
-
 func (r *TripRepo) CountByUser(ctx context.Context, userID int64) (int, error) {
 	var n int
 	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM trips WHERE user_id = ?`, userID).Scan(&n)
