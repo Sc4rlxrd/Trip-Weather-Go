@@ -53,11 +53,19 @@ type TripService struct {
 	trips      TripStore
 	weather    WeatherProvider
 	maxPerUser int
+	notifier Notifier
 	now        func() time.Time
 }
 
 func NewTripService(trips TripStore, weather WeatherProvider, maxPerUser int) *TripService {
-	return &TripService{trips: trips, weather: weather, maxPerUser: maxPerUser, now: time.Now}
+	return &TripService{trips: trips, weather: weather, maxPerUser: maxPerUser,
+		notifier: NopNotifier{}, now: time.Now}
+}
+
+// WithNotifier liga as notificações sem mudar a assinatura do construtor.
+func (s *TripService) WithNotifier(n Notifier) *TripService {
+	s.notifier = n
+	return s
 }
 
 func (s *TripService) Create(ctx context.Context, userID int64, in CreateTripInput) (model.Trip, error) {
@@ -102,6 +110,7 @@ func (s *TripService) Create(ctx context.Context, userID int64, in CreateTripInp
 	if err := s.trips.Create(ctx, &trip); err != nil {
 		return model.Trip{}, err
 	}
+	s.notifier.Notify(Notification{Text: newTripMessage(trip)})
 	return trip, nil
 }
 
@@ -118,23 +127,26 @@ func (s *TripService) DeleteAllByUser(ctx context.Context, userID int64) (int64,
 	return s.trips.DeleteAllByUser(ctx, userID)
 }
 
-// fetchForecasts nunca falha a criação: sem previsão a viagem fica UNAVAILABLE e o
-// scheduler tenta de novo depois.
 func (s *TripService) fetchForecasts(ctx context.Context, t model.Trip) []model.DailyForecast {
-	horizon := dateOf(s.now()).AddDate(0, 0, forecastHorizonDays)
-	if t.StartDate.After(horizon) {
-		return nil
-	}
-	end := t.EndDate
-	if end.After(horizon) {
-		end = horizon
-	}
-	forecasts, err := s.weather.Forecast(ctx, t.Latitude, t.Longitude, t.StartDate, end)
+	forecasts, err := loadForecasts(ctx, s.weather, s.now(), t)
 	if err != nil {
 		slog.Warn("forecast unavailable, saving trip without it", "err", err)
 		return nil
 	}
 	return forecasts
+}
+
+// loadForecasts limita a janela ao horizonte do provedor; fora dele não há o que buscar.
+func loadForecasts(ctx context.Context, w WeatherProvider, now time.Time, t model.Trip) ([]model.DailyForecast, error) {
+	horizon := dateOf(now).AddDate(0, 0, forecastHorizonDays)
+	if t.StartDate.After(horizon) {
+		return nil, nil
+	}
+	end := t.EndDate
+	if end.After(horizon) {
+		end = horizon
+	}
+	return w.Forecast(ctx, t.Latitude, t.Longitude, t.StartDate, end)
 }
 
 func dateOf(t time.Time) time.Time {
