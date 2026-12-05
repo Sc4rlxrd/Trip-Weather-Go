@@ -51,8 +51,19 @@ func (r *TripRepo) Create(ctx context.Context, t *model.Trip) error {
 }
 
 func (r *TripRepo) ListByUser(ctx context.Context, userID int64) ([]model.Trip, error) {
+	return r.list(ctx, `user_id = ?`, userID)
+}
+
+// ListActive devolve as viagens que ainda não terminaram, de todos os usuários (uso do scheduler).
+func (r *TripRepo) ListActive(ctx context.Context, today time.Time) ([]model.Trip, error) {
+	return r.list(ctx, `end_date >= ?`, today.Format(time.DateOnly))
+}
+
+// list carrega viagens e previsões em duas queries. `where` é sempre uma constante
+// interna, nunca entrada do usuário; o valor vai por parâmetro.
+func (r *TripRepo) list(ctx context.Context, where string, arg any) ([]model.Trip, error) {
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT `+tripColumns+` FROM trips WHERE user_id = ? ORDER BY start_date, id`, userID)
+		`SELECT `+tripColumns+` FROM trips WHERE `+where+` ORDER BY start_date, id`, arg)
 	if err != nil {
 		return nil, err
 	}
@@ -64,8 +75,8 @@ func (r *TripRepo) ListByUser(ctx context.Context, userID int64) ([]model.Trip, 
 	frows, err := r.db.QueryContext(ctx, `SELECT trip_id, date, weather_code, temp_max, temp_min,
 		precip_prob_max, precip_sum, wind_speed_max, wind_gusts_max
 		FROM daily_forecasts
-		WHERE trip_id IN (SELECT id FROM trips WHERE user_id = ?)
-		ORDER BY trip_id, date`, userID)
+		WHERE trip_id IN (SELECT id FROM trips WHERE `+where+`)
+		ORDER BY trip_id, date`, arg)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +103,6 @@ func (r *TripRepo) ListByUser(ctx context.Context, userID int64) ([]model.Trip, 
 	}
 	return trips, frows.Err()
 }
-
 // Delete só remove se a viagem for do usuário; senão devolve ErrNotFound (o handler responde 404).
 func (r *TripRepo) Delete(ctx context.Context, userID, id int64) error {
 	res, err := r.db.ExecContext(ctx, `DELETE FROM trips WHERE id = ? AND user_id = ?`, id, userID)

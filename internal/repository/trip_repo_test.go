@@ -139,3 +139,28 @@ func TestTripRepoDeleteAllByUser(t *testing.T) {
 		t.Errorf("bob deveria manter 1 viagem, tem %d", len(got))
 	}
 }
+
+func TestTripRepoListActive(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	repo := NewTripRepo(db)
+	alice, bob := insertUser(t, db, "alice@x.com"), insertUser(t, db, "bob@x.com")
+	d := func(s string) time.Time { v, _ := time.Parse(time.DateOnly, s); return v }
+
+	ended := sampleTrip(alice)
+	ended.StartDate, ended.EndDate, ended.Forecasts = d("2026-01-01"), d("2026-01-03"), nil
+	active := sampleTrip(bob) // 25/09 a 27/09
+	for _, tr := range []*model.Trip{&ended, &active} {
+		if err := repo.Create(ctx, tr); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := repo.ListActive(ctx, d("2026-09-26"))
+	if err != nil || len(got) != 1 {
+		t.Fatalf("len = %d, err = %v, want 1", len(got), err)
+	}
+	if got[0].UserID != bob || len(got[0].Forecasts) != 1 {
+		t.Errorf("trip = %+v", got[0])
+	}
+}
