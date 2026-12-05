@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+!.env.example
+data/
+docker-data/
+*.db
+*.db-wal
+*.db-shm
+.vscode/
+.idea/
