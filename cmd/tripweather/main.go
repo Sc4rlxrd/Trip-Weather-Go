@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
@@ -14,10 +15,17 @@ import (
 
 	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/auth"
 	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/client/openmeteo"
+	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/client/telegram"
 	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/config"
 	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/handler"
 	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/repository"
+	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/scheduler"
 	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/service"
+)
+
+const (
+	forecastWorkers       = 3 // respeita o rate limit do Open-Meteo e poupa a VM de 1 GB
+	notificationQueueSize = 64
 )
 
 func main() {
@@ -55,9 +63,21 @@ func run() error {
 	// Composition root
 	weather := openmeteo.New(&http.Client{Timeout: 10 * time.Second},
 		openmeteo.DefaultGeocodingURL, openmeteo.DefaultForecastURL)
+	tripRepo := repository.NewTripRepo(db)
 	tokens := auth.NewTokenService(cfg.JWTSecret, cfg.JWTTTL)
 	authSvc := service.NewAuthService(repository.NewUserRepo(db), tokens)
-	tripSvc := service.NewTripService(repository.NewTripRepo(db), weather, service.DefaultMaxTripsPerUser)
+
+	var notifier service.Notifier = service.NopNotifier{}
+	var dispatcher *service.Dispatcher
+	if cfg.TelegramEnabled {
+		tg := telegram.New(&http.Client{Timeout: 10 * time.Second},
+			telegram.DefaultBaseURL, cfg.TelegramBotToken, cfg.TelegramChatID)
+		dispatcher = service.NewDispatcher(tg, notificationQueueSize)
+		notifier = dispatcher
+	}
+
+	tripSvc := service.NewTripService(tripRepo, weather, service.DefaultMaxTripsPerUser).WithNotifier(notifier)
+	updater := service.NewForecastUpdater(tripRepo, weather, notifier, forecastWorkers)
 
 	if cfg.AdminEmail != "" {
 		created, err := authSvc.EnsureAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword)
@@ -66,6 +86,33 @@ func run() error {
 		}
 		slog.Info("admin bootstrap", "created", created)
 	}
+
+	// Goroutines de fundo. Este defer roda ANTES do db.Close (LIFO), então os workers
+	// terminam antes de o banco fechar.
+	workCtx, stopWork := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	defer func() { stopWork(); wg.Wait() }()
+
+	if dispatcher != nil {
+		wg.Add(1)
+		go func() { defer wg.Done(); dispatcher.Run(workCtx) }()
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		scheduler.Run(workCtx, "forecast-update", cfg.ForecastInterval, func(ctx context.Context) {
+			start := time.Now()
+			sum, err := updater.UpdateAll(ctx)
+			if err != nil && ctx.Err() == nil {
+				slog.Error("forecast update failed", "err", err)
+				return
+			}
+			slog.Info("forecast update finished",
+				"checked", sum.Checked, "updated", sum.Updated,
+				"notified", sum.Notified, "failed", sum.Failed,
+				"duration_ms", time.Since(start).Milliseconds())
+		})
+	}()
 
 	router := handler.NewRouter(handler.Deps{
 		Auth:   handler.NewAuthHandler(authSvc),
