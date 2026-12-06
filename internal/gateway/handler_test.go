@@ -64,13 +64,18 @@ func newGateway(t *testing.T) (http.Handler, *upstream, *auth.TokenService) {
 	return h, up, tokens
 }
 
-func bearer(t *testing.T, tokens *auth.TokenService, id int64, role model.Role) string {
+func rawToken(t *testing.T, tokens *auth.TokenService, id int64, role model.Role) string {
 	t.Helper()
 	tok, err := tokens.Issue(model.User{ID: id, Role: role})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return "Bearer " + tok
+	return tok
+}
+
+func bearer(t *testing.T, tokens *auth.TokenService, id int64, role model.Role) string {
+	t.Helper()
+	return "Bearer " + rawToken(t, tokens, id, role)
 }
 
 func send(h http.Handler, method, target string, headers map[string]string) *httptest.ResponseRecorder {
@@ -204,5 +209,71 @@ func TestUpstreamDown(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), target.Host) {
 		t.Error("a resposta não deve vazar o endereço da API")
+	}
+}
+
+func TestPageRoutePolicy(t *testing.T) {
+	tests := []struct {
+		name, method, path, who string
+		extra                   map[string]string
+		wantStatus, wantCalls   int
+		wantLocation            string
+	}{
+		{"login é público", "GET", "/login", "", nil, 200, 1, ""},
+		{"estáticos são públicos", "GET", "/static/trips.css", "", nil, 200, 1, ""},
+		{"login por formulário é público", "POST", "/login", "", nil, 200, 1, ""},
+		{"logout é público", "POST", "/logout", "", nil, 200, 1, ""},
+		{"home sem cookie vai ao login", "GET", "/", "", nil, 303, 0, "/login"},
+		{"home com cookie inválido", "GET", "/", "bad-cookie", nil, 303, 0, "/login"},
+		{"home com cookie válido", "GET", "/", "cookie", nil, 200, 1, ""},
+		{"home não aceita Bearer", "GET", "/", "bearer", nil, 303, 0, "/login"},
+		{"API não aceita cookie", "GET", "/api/trips", "cookie", nil, 401, 0, ""},
+		{"criar viagem sem cookie", "POST", "/trips", "", nil, 303, 0, "/login"},
+		{"criar viagem com cookie", "POST", "/trips", "cookie", nil, 200, 1, ""},
+		{"excluir viagem com cookie", "POST", "/trips/5/delete", "cookie", nil, 200, 1, ""},
+		{"POST de outro site é rejeitado", "POST", "/trips", "cookie", map[string]string{"Sec-Fetch-Site": "cross-site"}, 403, 0, ""},
+		{"POST do mesmo site passa", "POST", "/trips", "cookie", map[string]string{"Sec-Fetch-Site": "same-origin"}, 200, 1, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h, up, tokens := newGateway(t)
+			headers := map[string]string{}
+			switch tt.who {
+			case "cookie":
+				headers["Cookie"] = auth.SessionCookieName + "=" + rawToken(t, tokens, 7, model.RoleUser)
+			case "bad-cookie":
+				headers["Cookie"] = auth.SessionCookieName + "=não.é.jwt"
+			case "bearer":
+				headers["Authorization"] = bearer(t, tokens, 7, model.RoleUser)
+			}
+			for k, v := range tt.extra {
+				headers[k] = v
+			}
+
+			rec := send(h, tt.method, tt.path, headers)
+			calls, _ := up.snapshot()
+			if rec.Code != tt.wantStatus || calls != tt.wantCalls {
+				t.Errorf("status = %d (want %d), chamadas à API = %d (want %d)",
+					rec.Code, tt.wantStatus, calls, tt.wantCalls)
+			}
+			if loc := rec.Header().Get("Location"); loc != tt.wantLocation {
+				t.Errorf("Location = %q, want %q", loc, tt.wantLocation)
+			}
+		})
+	}
+}
+
+func TestPageIdentityPropagation(t *testing.T) {
+	h, up, tokens := newGateway(t)
+	headers := map[string]string{
+		"Cookie":      auth.SessionCookieName + "=" + rawToken(t, tokens, 7, model.RoleUser),
+		"X-User-Role": "ADMIN", // forjado
+	}
+	if rec := send(h, "GET", "/", headers); rec.Code != 200 {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	_, got := up.snapshot()
+	if got.Get(HeaderUserID) != "7" || got.Get(HeaderUserRole) != "USER" {
+		t.Errorf("identidade = %q / %q, want 7 / USER", got.Get(HeaderUserID), got.Get(HeaderUserRole))
 	}
 }

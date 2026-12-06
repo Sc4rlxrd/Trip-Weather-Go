@@ -148,3 +148,21 @@ func clientKey(r *http.Request) string {
 	}
 	return addr.String()
 }
+
+// requirePageAuth autentica as páginas pelo cookie de sessão; sem sessão, redireciona ao login.
+// O cookie nunca vale para /api, e o Bearer nunca vale para as páginas.
+func requirePageAuth(tokens TokenParser, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cookie, err := r.Cookie(auth.SessionCookieName)
+		if err != nil || cookie.Value == "" {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		id, err := tokens.Parse(cookie.Value)
+		if err != nil {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, id)))
+	})
+}
