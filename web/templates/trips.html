@@ -1,0 +1,55 @@
+{{define "content"}}
+{{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
+
+<section class="card">
+  <h2>Nova viagem</h2>
+  <form class="trip-form" method="post" action="/trips">
+    <label>Destino
+      <input type="text" name="destination" value="{{.Form.Destination}}" maxlength="100" placeholder="Angra dos Reis, RJ" required>
+    </label>
+    <label>Ida
+      <input type="date" name="startDate" value="{{.Form.StartDate}}" min="{{.Today}}" required>
+    </label>
+    <label>Volta
+      <input type="date" name="endDate" value="{{.Form.EndDate}}" min="{{.Today}}" required>
+    </label>
+    <label>Saída
+      <input type="time" name="departureTime" value="{{.Form.DepartureTime}}" required>
+    </label>
+    <button type="submit">Adicionar</button>
+  </form>
+</section>
+
+{{range .Trips}}
+<article class="card trip">
+  <header>
+    <div>
+      <h2>{{.Destination}}</h2>
+      <p class="muted">{{.Place}}</p>
+      <p class="muted">🗓️ {{.Dates}} · 🕖 saída {{.Departure}}</p>
+    </div>
+    <div class="trip-actions">
+      <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
+      <form method="post" action="/trips/{{.ID}}/delete"><button class="danger" type="submit">Excluir</button></form>
+    </div>
+  </header>
+  {{if .Days}}
+  <div class="days">
+    {{range .Days}}
+    <div class="day">
+      <strong>{{.Date}}</strong>
+      <span class="emoji" title="{{.Summary}}">{{.Emoji}}</span>
+      <span>{{.TempMin}}–{{.TempMax}} °C</span>
+      <span class="muted">☔ {{.Rain}}% · {{.Precip}} mm</span>
+      <span class="muted">💨 {{.Wind}} km/h (rajadas {{.Gusts}})</span>
+    </div>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="muted">Ainda sem previsão: ela aparece sozinha quando as datas entram no horizonte de 16 dias.</p>
+  {{end}}
+</article>
+{{else}}
+<p class="muted empty">Nenhuma viagem cadastrada ainda.</p>
+{{end}}
+{{end}}

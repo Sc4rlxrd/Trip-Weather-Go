@@ -1,0 +1,25 @@
+{{define "content"}}
+{{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
+<div class="cards">
+  <form class="card" method="post" action="/login">
+    <h2>Entrar</h2>
+    <label>E-mail
+      <input type="email" name="email" value="{{.Email}}" autocomplete="username" required>
+    </label>
+    <label>Senha
+      <input type="password" name="password" autocomplete="current-password" required>
+    </label>
+    <button type="submit">Entrar</button>
+  </form>
+  <form class="card" method="post" action="/register">
+    <h2>Criar conta</h2>
+    <label>E-mail
+      <input type="email" name="email" value="{{.Email}}" autocomplete="username" required>
+    </label>
+    <label>Senha (8 a 72 caracteres)
+      <input type="password" name="password" minlength="8" maxlength="72" autocomplete="new-password" required>
+    </label>
+    <button type="submit">Criar conta</button>
+  </form>
+</div>
+{{end}}
