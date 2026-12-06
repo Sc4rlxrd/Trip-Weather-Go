@@ -33,6 +33,7 @@ func TestLoad(t *testing.T) {
 		{"admin completo", map[string]string{"JWT_SECRET": secret, "ADMIN_EMAIL": "a@b.com", "ADMIN_PASSWORD": strings.Repeat("p", 12)}, false, "8080", 30 * time.Minute},
 		{"ttl customizado", map[string]string{"JWT_SECRET": secret, "JWT_TTL": "15m"}, false, "8080", 30 * time.Minute},
 		{"ttl inválido", map[string]string{"JWT_SECRET": secret, "JWT_TTL": "0s"}, true, "", 0},
+		{"cookie seguro inválido", map[string]string{"JWT_SECRET": secret, "COOKIE_SECURE": "talvez"}, true, "", 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

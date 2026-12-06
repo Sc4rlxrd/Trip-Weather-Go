@@ -10,7 +10,7 @@ import (
 )
 
 type Config struct {
-	Host string 
+	Host             string
 	Port             string
 	DBPath           string
 	JWTSecret        string
@@ -21,11 +21,12 @@ type Config struct {
 	JWTTTL           time.Duration
 	AdminEmail       string
 	AdminPassword    string
+	CookieSecure     bool // true quando servido por HTTPS
 }
 
 func Load() (Config, error) {
 	cfg := Config{
-		Host: getenv("HOST", "8080"),
+		Host:             getenv("HOST", "8080"),
 		Port:             getenv("PORT", "8080"),
 		DBPath:           getenv("DB_PATH", "data/trip-weather.db"),
 		JWTSecret:        os.Getenv("JWT_SECRET"),
@@ -33,7 +34,6 @@ func Load() (Config, error) {
 		TelegramChatID:   os.Getenv("TELEGRAM_CHAT_ID"),
 		AdminEmail:       strings.TrimSpace(os.Getenv("ADMIN_EMAIL")),
 		AdminPassword:    os.Getenv("ADMIN_PASSWORD"),
-		
 	}
 
 	var err error
@@ -60,6 +60,9 @@ func Load() (Config, error) {
 	}
 	if cfg.TelegramEnabled && (cfg.TelegramBotToken == "" || cfg.TelegramChatID == "") {
 		return Config{}, errors.New("config: TELEGRAM_ENABLED exige TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID")
+	}
+	if cfg.CookieSecure, err = getBool("COOKIE_SECURE", false); err != nil {
+		return Config{}, err
 	}
 	return cfg, nil
 }
