@@ -62,6 +62,9 @@ func TestPagesRequireLogin(t *testing.T) {
 	if rec := getPage(t, h, "/login", ""); rec.Code != 200 || !strings.Contains(rec.Body.String(), "Entrar") {
 		t.Errorf("página de login: %d", rec.Code)
 	}
+	if body := getPage(t, h, "/login", "").Body.String(); !strings.Contains(body, "/static/favicon.svg") {
+	t.Error("o layout deveria referenciar o favicon")
+}
 }
 
 func TestPageSessionAndTripFlow(t *testing.T) {
@@ -229,6 +232,7 @@ func TestStaticFiles(t *testing.T) {
 		{"/static/", 404}, // sem listagem de diretório
 		{"/static/nao-existe.css", 404},
 		{"/static/templates/layout.html", 404}, // templates não são servidos
+		{"/static/favicon.svg", 200},
 	}
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {
