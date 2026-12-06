@@ -19,6 +19,7 @@ import (
 	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/client/telegram"
 	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/config"
 	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/handler"
+	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/healthcheck"
 	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/repository"
 	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/scheduler"
 	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/service"
@@ -30,6 +31,10 @@ const (
 )
 
 func main() {
+	
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(healthcheck.Run("PORT", "8080"))
+	}
 	if err := run(); err != nil {
 		slog.Error("encerrando com erro", "err", err)
 		os.Exit(1)

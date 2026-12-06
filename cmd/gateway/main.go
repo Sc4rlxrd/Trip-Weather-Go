@@ -12,6 +12,7 @@ import (
 	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/auth"
 	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/config"
 	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/gateway"
+	"github.com/Sc4rlxrd/Trip-Weather-Go/internal/healthcheck"
 )
 
 const (
@@ -21,6 +22,9 @@ const (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(healthcheck.Run("PORT", "8080"))
+	}
 	if err := run(); err != nil {
 		slog.Error("encerrando com erro", "err", err)
 		os.Exit(1)
