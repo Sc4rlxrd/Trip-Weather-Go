@@ -4,10 +4,19 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/tripweather ./cmd/tripweather \
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/gateway ./cmd/gateway \
+ && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/tripweather ./cmd/tripweather \
  && mkdir /out/data
 
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian12:nonroot AS gateway
+WORKDIR /app
+COPY --from=build /out/gateway /app/gateway
+ENV GOMEMLIMIT=100MiB
+EXPOSE 8080
+ENTRYPOINT ["/app/gateway"]
+
+# Último estágio = alvo padrão de "docker build ."
+FROM gcr.io/distroless/static-debian12:nonroot AS api
 WORKDIR /app
 COPY --from=build /out/tripweather /app/tripweather
 COPY --from=build --chown=65532:65532 /out/data /app/data

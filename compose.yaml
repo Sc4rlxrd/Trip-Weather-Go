@@ -1,0 +1,56 @@
+name: trip-weather
+
+# Configuração comum aos dois serviços
+x-service: &service
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" } # sem isso o log enche o disco da VM
+
+services:
+  api:
+    <<: *service
+    build: { context: ., target: api }
+    image: trip-weather-go-api:local
+    env_file: .env
+    environment: # tem prioridade sobre o .env, que continua servindo para "go run" local
+      HOST: "0.0.0.0"
+      PORT: "8083"
+      DB_PATH: /app/data/trip-weather.db
+    volumes:
+      - tripweather-data:/app/data
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "/app/tripweather", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    # Sem "ports": a API só é alcançável pelo gateway, dentro da rede do compose.
+
+  gateway:
+    <<: *service
+    build: { context: ., target: gateway }
+    image: trip-weather-go-gateway:local
+    environment: # só o necessário: o gateway não recebe senha de admin nem token do Telegram
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no .env}
+      GATEWAY_PORT: "8080"
+      UPSTREAM_URL: http://api:8083
+    ports:
+      - "8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "/app/gateway", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  tripweather-data:
