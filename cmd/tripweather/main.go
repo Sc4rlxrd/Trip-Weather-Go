@@ -31,7 +31,7 @@ const (
 )
 
 func main() {
-	
+
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		os.Exit(healthcheck.Run("PORT", "8080"))
 	}
@@ -83,6 +83,13 @@ func run() error {
 	}
 
 	tripSvc := service.NewTripService(tripRepo, weather, service.DefaultMaxTripsPerUser).WithNotifier(notifier)
+	pages, err := handler.NewPageHandler(authSvc, tripSvc, handler.PageOptions{
+		CookieSecure: cfg.CookieSecure,
+		CookieTTL:    cfg.JWTTTL,
+	})
+	if err != nil {
+		return err
+	}
 	updater := service.NewForecastUpdater(tripRepo, weather, notifier, forecastWorkers)
 
 	if cfg.AdminEmail != "" {
@@ -124,6 +131,7 @@ func run() error {
 		Auth:   handler.NewAuthHandler(authSvc),
 		Trips:  handler.NewTripHandler(tripSvc),
 		Admin:  handler.NewAdminHandler(tripSvc),
+		Pages:  pages,
 		Tokens: tokens,
 	})
 

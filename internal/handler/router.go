@@ -11,14 +11,14 @@ type Deps struct {
 	Auth   *AuthHandler
 	Trips  *TripHandler
 	Admin  *AdminHandler
+	Pages  *PageHandler
 	Tokens middleware.TokenParser
 }
 
 func NewRouter(d Deps) *gin.Engine {
 	r := gin.New()
 	_ = r.SetTrustedProxies(nil) // por ora o IP é o do peer; o gateway ajusta isso depois
-	r.Use(gin.Recovery(), middleware.RequestLogger(), middleware.MaxBody(1<<20))
-
+	r.Use(gin.Recovery(), middleware.RequestLogger(), middleware.SecurityHeaders(), middleware.MaxBody(1<<20))
 	r.GET("/api/health", func(c *gin.Context) { c.JSON(200, gin.H{"status": "UP"}) })
 
 	api := r.Group("/api")
@@ -32,6 +32,19 @@ func NewRouter(d Deps) *gin.Engine {
 
 	admin := secured.Group("/admin", middleware.RequireRole(model.RoleAdmin))
 	admin.DELETE("/users/:id/trips", d.Admin.DeleteUserTrips)
+
+	if d.Pages != nil {
+	r.GET("/static/*filepath", d.Pages.Static)
+	r.GET("/login", d.Pages.LoginPage)
+	r.POST("/login", d.Pages.Login)
+	r.POST("/register", d.Pages.Register)
+	r.POST("/logout", d.Pages.Logout)
+
+	pages := r.Group("", middleware.PageAuth(d.Tokens))
+	pages.GET("/", d.Pages.Home)
+	pages.POST("/trips", d.Pages.CreateTrip)
+	pages.POST("/trips/:id/delete", d.Pages.DeleteTrip)
+}
 
 	return r
 }

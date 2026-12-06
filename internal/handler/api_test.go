@@ -42,6 +42,11 @@ const adminEmail, adminPassword = "admin@x.com", "admin-password-12"
 
 func newRouter(t *testing.T, maxTrips int) http.Handler {
 	t.Helper()
+	return newRouterWith(t, maxTrips, PageOptions{})
+}
+
+func newRouterWith(t *testing.T, maxTrips int, opts PageOptions) http.Handler {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 
 	db, err := repository.Open(filepath.Join(t.TempDir(), "test.db"))
@@ -60,9 +65,13 @@ func newRouter(t *testing.T, maxTrips int) http.Handler {
 		t.Fatal(err)
 	}
 
+	pages, err := NewPageHandler(authSvc, tripSvc, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return NewRouter(Deps{
 		Auth: NewAuthHandler(authSvc), Trips: NewTripHandler(tripSvc),
-		Admin: NewAdminHandler(tripSvc), Tokens: tokens,
+		Admin: NewAdminHandler(tripSvc), Pages: pages, Tokens: tokens,
 	})
 }
 
@@ -164,8 +173,7 @@ func TestTripFlowAndIsolation(t *testing.T) {
 		t.Errorf("bob vê %d viagens de outro usuário", len(got))
 	}
 
-	path := "/api/trips/" + json.Number(strings.TrimSpace(strings.Repeat(" ", 0))).String()
-	path = "/api/trips/" + itoa(created.ID)
+	path := "/api/trips/" + itoa(created.ID)
 	if rec := do(t, h, "DELETE", path, bob, nil); rec.Code != http.StatusNotFound {
 		t.Errorf("bob deletando viagem da alice: %d, want 404", rec.Code)
 	}
