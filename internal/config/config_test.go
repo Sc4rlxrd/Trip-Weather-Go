@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-var envKeys = []string{"PORT", "DB_PATH", "JWT_SECRET", "JWT_TTL", "TELEGRAM_ENABLED",
+var envKeys = []string{"PORT", "HOST", "DB_PATH", "JWT_SECRET", "JWT_TTL", "TELEGRAM_ENABLED",
 	"TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "FORECAST_INTERVAL",
 	"ADMIN_EMAIL", "ADMIN_PASSWORD"}
 
