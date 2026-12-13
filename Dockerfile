@@ -1,11 +1,13 @@
 # syntax=docker/dockerfile:1
-FROM golang:1.26 AS build
+FROM --platform=$BUILDPLATFORM golang:1.26 AS build
+ARG TARGETOS
+ARG TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/gateway ./cmd/gateway \
- && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/tripweather ./cmd/tripweather \
+RUN GOOS=$TARGETOS GOARCH=$TARGETARCH CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/gateway ./cmd/gateway \
+ && GOOS=$TARGETOS GOARCH=$TARGETARCH CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/tripweather ./cmd/tripweather \
  && mkdir /out/data
 
 FROM gcr.io/distroless/static-debian12:nonroot AS gateway
