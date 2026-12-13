@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Dependências organizadas (go mod tidy)
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+
+      - name: Formatação (gofmt)
+        run: |
+          unformatted="$(gofmt -l cmd internal web)"
+          if [ -n "$unformatted" ]; then
+            echo "Arquivos fora do padrão gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Análise estática (go vet)
+        run: go vet ./...
+
+      - name: Testes (com detector de corridas)
+        run: go test ./... -race -count=1 -timeout 5m -coverprofile=coverage.out
+
+      - name: Cobertura total
+        run: go tool cover -func=coverage.out | tail -n 1
+
+  # Sobe a pilha de verdade (Dockerfile + compose + healthchecks) e exercita o fluxo básico.
+  # Não depende de rede externa: não cria viagens, que chamariam o Open-Meteo.
+  docker-smoke:
+    name: docker-smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Subir a pilha (build e healthchecks)
+        run: |
+          cat > .env <<EOF
+          JWT_SECRET=$(openssl rand -base64 48)
+          ADMIN_EMAIL=admin@ci.test
+          ADMIN_PASSWORD=$(openssl rand -hex 16)
+          EOF
+          docker compose up -d --build --wait --wait-timeout 240
+
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          set -a; source .env; set +a
+
+          base=http://localhost:8080
+          json='Content-Type: application/json'
+          status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+
+          # a API não pode estar publicada: só o gateway recebe tráfego
+          if docker compose port api 8080 >/dev/null 2>&1; then
+            echo "A porta da API está publicada no host"; exit 1
+          fi
+
+          curl -fsS "$base/api/health"
+          [ "$(status "$base/api/trips")" = 401 ]
+          [ "$(status "$base/login")" = 200 ]
+          [ "$(status "$base/qualquer-coisa")" = 404 ]
+
+          # usuário comum: cadastro, login e rota protegida
+          curl -fsS -X POST "$base/api/auth/register" -H "$json" \
+            -d '{"email":"ci@ci.test","password":"senha-forte-1"}'
+          token=$(curl -fsS -X POST "$base/api/auth/login" -H "$json" \
+            -d '{"email":"ci@ci.test","password":"senha-forte-1"}' | jq -er .token)
+          curl -fsS "$base/api/trips" -H "Authorization: Bearer $token" | jq -e 'length == 0'
+
+          # admin criado no bootstrap: usuário comum recebe 403, o admin consegue
+          admin=$(curl -fsS -X POST "$base/api/auth/login" -H "$json" \
+            -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}" | jq -er .token)
+          [ "$(status -X DELETE "$base/api/admin/users/999/trips" -H "Authorization: Bearer $token")" = 403 ]
+          curl -fsS -X DELETE "$base/api/admin/users/999/trips" \
+            -H "Authorization: Bearer $admin" | jq -e '.deleted == 0'
+
+      - name: Logs da pilha (em caso de falha)
+        if: failure()
+        run: docker compose logs --no-color --tail=200
+
+      - name: Derrubar a pilha
+        if: always()
+        run: docker compose down -v

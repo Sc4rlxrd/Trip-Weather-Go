@@ -1,91 +1,125 @@
-name: publish
+name: Publish images
 
 on:
-  workflow_call:
-    secrets:
-      DOCKERHUB_USERNAME:
-        required: true
-      DOCKERHUB_TOKEN:
-        required: true
+  workflow_run:
+    workflows:
+      - CI # precisa ser exatamente o "name:" do ci.yaml
+    types:
+      - completed
+    branches:
+      - master
+
+  workflow_dispatch:
 
 permissions:
   contents: read
+  packages: write
+
+concurrency:
+  group: publish-images
+  cancel-in-progress: false
 
 env:
-  IMAGE_NAMESPACE: sc4rlxrd
+  IMAGE_PREFIX: ghcr.io/sc4rlxrd/trip-weather-go
 
 jobs:
-  # push em master: publica as duas imagens com as tags latest e sha-xxxxxxx
-  images:
-    name: images (${{ matrix.target }})
-    if: github.ref == 'refs/heads/master'
+  publish:
+    name: Publish gateway and API images
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      max-parallel: 1 # gateway primeiro, API por último
-      matrix:
-        target: [gateway, api]
+    timeout-minutes: 30
+
+    # Só publica depois de um CI bem-sucedido causado por push em master
+    # (ou manualmente, a partir do master).
+    if: >-
+      (
+        github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push'
+      ) ||
+      (
+        github.event_name == 'workflow_dispatch' &&
+        github.ref == 'refs/heads/master'
+      )
+
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: docker/setup-buildx-action@v3
-
-      - uses: docker/login-action@v3
+   
+      - name: Checkout validated revision
+        uses: actions/checkout@v7
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          ref: >-
+            ${{
+              github.event_name == 'workflow_run'
+              && github.event.workflow_run.head_sha
+              || github.sha
+            }}
 
-      - id: meta
-        uses: docker/metadata-action@v5
+      - name: Configure Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Authenticate with GHCR
+        uses: docker/login-action@v4
         with:
-          images: ${{ env.IMAGE_NAMESPACE }}/trip-weather-go-${{ matrix.target }}
-          flavor: latest=false
-          tags: |
-            type=raw,value=latest
-            type=sha,prefix=sha-,format=short
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: docker/build-push-action@v6
+      - name: Generate image version
+        id: version
+        shell: bash
+        run: |
+          FULL_SHA="$(git rev-parse HEAD)"
+          SHORT_SHA="${FULL_SHA:0:7}"
+
+          echo "full_sha=${FULL_SHA}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+          echo "Publishing revision: ${FULL_SHA}"
+          echo "Image tag: sha-${SHORT_SHA}"
+
+      # Gateway primeiro e API por último: quem acompanha a imagem da API
+      # só enxerga a versão nova depois que o gateway dela já existe.
+      - name: Build and publish gateway
+        uses: docker/build-push-action@v7
         with:
           context: .
-          target: ${{ matrix.target }}
-          platforms: linux/amd64
+          target: gateway
+          platforms: linux/amd64,linux/arm64
           push: true
-          provenance: false # uma imagem simples, sem manifest de atestado extra
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=${{ matrix.target }}
-          cache-to: type=gha,scope=${{ matrix.target }},mode=max
+          provenance: false
+          tags: |
+            ${{ env.IMAGE_PREFIX }}-gateway:latest
+            ${{ env.IMAGE_PREFIX }}-gateway:sha-${{ steps.version.outputs.short_sha }}
+          labels: |
+            org.opencontainers.image.title=Trip Weather Go Gateway
+            org.opencontainers.image.description=Gateway with JWT validation, route policy and rate limiting for Trip Weather Go
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ steps.version.outputs.full_sha }}
+          cache-from: type=gha,scope=gateway
+          cache-to: type=gha,mode=max,scope=gateway
 
-  # tag vX.Y.Z: promove as imagens do commit (sem rebuild, mesmo digest)
-  # e cria a release no GitHub com notas geradas
-  release:
-    name: release
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: docker/setup-buildx-action@v3
-
-      - uses: docker/login-action@v3
+      - name: Build and publish API
+        uses: docker/build-push-action@v7
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          context: .
+          target: api
+          platforms: linux/amd64,linux/arm64
+          push: true
+          provenance: false
+          tags: |
+            ${{ env.IMAGE_PREFIX }}-api:latest
+            ${{ env.IMAGE_PREFIX }}-api:sha-${{ steps.version.outputs.short_sha }}
+          labels: |
+            org.opencontainers.image.title=Trip Weather Go API
+            org.opencontainers.image.description=Trip Weather API, HTML pages, scheduler and Telegram notifications
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ steps.version.outputs.full_sha }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
 
-      - name: Promover as imagens do commit para a versão
-        run: |
-          sha="sha-${GITHUB_SHA::7}"
-          for name in gateway api; do
-            image="${IMAGE_NAMESPACE}/trip-weather-go-${name}"
-            docker buildx imagetools create --tag "${image}:${GITHUB_REF_NAME}" "${image}:${sha}"
-          done
+      - name: Verify gateway image platforms
+        shell: bash
+        run: docker buildx imagetools inspect "${IMAGE_PREFIX}-gateway:latest"
 
-      - name: Criar a release no GitHub
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          flags=""
-          case "$GITHUB_REF_NAME" in *-*) flags="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes $flags
+      - name: Verify API image platforms
+        shell: bash
+        run: docker buildx imagetools inspect "${IMAGE_PREFIX}-api:latest"

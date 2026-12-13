@@ -1,0 +1,57 @@
+name: Release
+
+# O workflow_run do publish.yaml filtra por branch e não enxerga pushes de tag,
+# então as releases têm um workflow próprio.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  IMAGE_PREFIX: ghcr.io/sc4rlxrd/trip-weather-go
+
+jobs:
+  release:
+    name: Promote images and create release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Configure Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Authenticate with GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # A imagem sha-xxxxxxx só existe se o CI passou e o publish rodou para este commit,
+      # então a existência dela já valida o commit. Retag, sem rebuild: mesmo digest.
+      - name: Promote commit images to the version tag
+        shell: bash
+        run: |
+          sha="sha-${GITHUB_SHA::7}"
+          for name in gateway api; do
+            image="${IMAGE_PREFIX}-${name}"
+            if ! docker buildx imagetools inspect "${image}:${sha}" >/dev/null 2>&1; then
+              echo "A imagem ${image}:${sha} não existe."
+              echo "Faça a tag em um commit do master cujo CI e publish já terminaram."
+              exit 1
+            fi
+            docker buildx imagetools create --tag "${image}:${GITHUB_REF_NAME}" "${image}:${sha}"
+          done
+
+      - name: Create GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=""
+          case "$GITHUB_REF_NAME" in *-*) flags="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes $flags
