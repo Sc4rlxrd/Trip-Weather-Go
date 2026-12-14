@@ -34,17 +34,17 @@ func NewRouter(d Deps) *gin.Engine {
 	admin.DELETE("/users/:id/trips", d.Admin.DeleteUserTrips)
 
 	if d.Pages != nil {
-	r.GET("/static/*filepath", d.Pages.Static)
-	r.GET("/login", d.Pages.LoginPage)
-	r.POST("/login", d.Pages.Login)
-	r.POST("/register", d.Pages.Register)
-	r.POST("/logout", d.Pages.Logout)
+		r.GET("/static/*filepath", d.Pages.Static)
+		r.GET("/login", d.Pages.LoginPage)
+		r.POST("/login", d.Pages.Login)
+		r.POST("/register", d.Pages.Register)
+		r.POST("/logout", d.Pages.Logout)
 
-	pages := r.Group("", middleware.PageAuth(d.Tokens))
-	pages.GET("/", d.Pages.Home)
-	pages.POST("/trips", d.Pages.CreateTrip)
-	pages.POST("/trips/:id/delete", d.Pages.DeleteTrip)
-}
+		pages := r.Group("", middleware.PageAuth(d.Tokens))
+		pages.GET("/", d.Pages.Home)
+		pages.POST("/trips", d.Pages.CreateTrip)
+		pages.POST("/trips/:id/delete", d.Pages.DeleteTrip)
+	}
 
 	return r
 }

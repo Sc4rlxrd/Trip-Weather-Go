@@ -103,6 +103,7 @@ func (r *TripRepo) list(ctx context.Context, where string, arg any) ([]model.Tri
 	}
 	return trips, frows.Err()
 }
+
 // Delete só remove se a viagem for do usuário; senão devolve ErrNotFound (o handler responde 404).
 func (r *TripRepo) Delete(ctx context.Context, userID, id int64) error {
 	res, err := r.db.ExecContext(ctx, `DELETE FROM trips WHERE id = ? AND user_id = ?`, id, userID)

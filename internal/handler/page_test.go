@@ -63,8 +63,8 @@ func TestPagesRequireLogin(t *testing.T) {
 		t.Errorf("página de login: %d", rec.Code)
 	}
 	if body := getPage(t, h, "/login", "").Body.String(); !strings.Contains(body, "/static/favicon.svg") {
-	t.Error("o layout deveria referenciar o favicon")
-}
+		t.Error("o layout deveria referenciar o favicon")
+	}
 }
 
 func TestPageSessionAndTripFlow(t *testing.T) {

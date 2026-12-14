@@ -15,12 +15,12 @@ type bucket struct {
 // Limiter é um token bucket por chave, em memória. Buckets ociosos são varridos
 // no máximo uma vez por minuto, então o mapa não cresce sem limite
 type Limiter struct {
-	mu   sync.Mutex
-	rate float64  // tokens por segundo (deve ser > 0)
-	burst float64
-	buckets map[string]*bucket
+	mu        sync.Mutex
+	rate      float64 // tokens por segundo (deve ser > 0)
+	burst     float64
+	buckets   map[string]*bucket
 	lastSweep time.Time
-	now func() time.Time
+	now       func() time.Time
 }
 
 func NewLimiter(ratePerSecond float64, burst int) *Limiter {

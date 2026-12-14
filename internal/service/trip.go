@@ -53,7 +53,7 @@ type TripService struct {
 	trips      TripStore
 	weather    WeatherProvider
 	maxPerUser int
-	notifier Notifier
+	notifier   Notifier
 	now        func() time.Time
 }
 

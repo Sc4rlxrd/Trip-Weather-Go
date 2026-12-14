@@ -68,4 +68,3 @@ func absInt(n int) int {
 	}
 	return n
 }
-
